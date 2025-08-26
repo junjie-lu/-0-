@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>背个0啊</title>
+    
+    <!-- PWA支持 -->
+    <meta name="theme-color" content="#4CAF50">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="背个0啊">
+    <meta name="description" content="智能背书工具，支持多种文件格式">
+    
+    <!-- 简单的图标支持 -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%9A%3C/text%3E%3C/svg%3E">
+    
+    <!-- PWA清单文件 -->
+    <link rel="manifest" href="./manifest.json">
+    <!-- 核心功能先加载 -->
+    <script>
+        // 预加载标志
+        const libraries = {
+            mammoth: { loaded: false, script: null },
+            jszip: { loaded: false, script: null },
+            epub: { loaded: false, script: null },
+            pdfjs: { loaded: false, script: null },
+            mobi: { loaded: false, script: null }
+        };
+
+        // 动态加载脚本函数
+        function loadScript(url, libName) {
+            return new Promise((resolve, reject) => {
+                if (libraries[libName].loaded) {
+                    resolve();
+                    return;
+                }
+
+                const script = document.createElement('script');
+                script.src = url;
+                script.onload = () => {
+                    libraries[libName].loaded = true;
+                    libraries[libName].script = script;
+                    resolve();
+                };
+                script.onerror = (error) => {
+                    console.error(`加载库 ${libName} 失败:`, error);
+                    reject(error);
+                };
+                document.head.appendChild(script);
+            });
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 10px;
+            line-height: 1.6;
+            box-sizing: border-box;
+            /* 防止在移动端出现水平滚动 */
+            overflow-x: hidden;
+        }
+        
+        /* 移动端适配 */
+        @media (max-width: 768px) {
+            body {
+                padding: 5px;
+                font-size: 14px;
+            }
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin: 10px 0 15px 0;
+            font-size: 24px;
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 20px;
+                margin: 5px 0 10px 0;
+            }
+        }
+        .container {
+            margin-top: 15px;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                margin-top: 10px;
+            }
+        }
+        .upload-area {
+            border: 2px dashed #ccc;
+            padding: 20px;
+            text-align: center;
+            margin-bottom: 15px;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+            /* 改善触控体验 */
+            -webkit-tap-highlight-color: transparent;
+        }
+        .upload-area:hover {
+            border-color: #666;
+        }
+        .upload-area:active {
+            background-color: #f8f8f8;
+            border-color: #333;
+        }
+        
+        @media (max-width: 768px) {
+            .upload-area {
+                padding: 15px;
+                margin-bottom: 10px;
+                font-size: 14px;
+            }
+            .upload-area p {
+                margin: 5px 0;
+            }
+        }
+        .controls {
+            margin-bottom: 15px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                margin-bottom: 10px;
+                gap: 5px;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .controls > * {
+                margin: 2px 0;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .controls {
+                font-size: 12px;
+            }
+        }
+        button {
+            padding: 12px 16px;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s ease;
+            /* 改善触控体验 */
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            /* 防止双击缩放 */
+            user-select: none;
+            min-height: 44px; /* 符合移动端最小触控目标 */
+        }
+        
+        @media (max-width: 768px) {
+            button {
+                padding: 14px 18px;
+                font-size: 15px;
+                width: 100%;
+                margin: 3px 0;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            button {
+                padding: 16px 20px;
+                font-size: 16px;
+            }
+        }
+        /* 生成背书内容按钮 - 绿色 */
+        #generateBtn {
+            background-color: #4CAF50;
+        }
+        #generateBtn:hover {
+            background-color: #45a049;
+        }
+        /* 原文对照按钮 - 蓝色 */
+        #comparisonBtn {
+            background-color: #2196F3;
+        }
+        #comparisonBtn:hover {
+            background-color: #1976D2;
+        }
+        /* 重置按钮 - 橙色 */
+        #resetBtn {
+            background-color: #FF9800;
+        }
+        #resetBtn:hover {
+            background-color: #F57C00;
+        }
+        input[type="range"] {
+            width: 150px;
+            height: 30px;
+            /* 改善移动端滑块体验 */
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        
+        input[type="range"]::-webkit-slider-track {
+            background: #ddd;
+            height: 6px;
+            border-radius: 3px;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #4CAF50;
+            cursor: pointer;
+            margin-top: -7px;
+        }
+        
+        input[type="range"]::-moz-range-track {
+            background: #ddd;
+            height: 6px;
+            border-radius: 3px;
+            border: none;
+        }
+        
+        input[type="range"]::-moz-range-thumb {
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #4CAF50;
+            cursor: pointer;
+            border: none;
+        }
+        
+        @media (max-width: 768px) {
+            input[type="range"] {
+                width: 100%;
+                height: 35px;
+            }
+            input[type="range"]::-webkit-slider-thumb {
+                height: 25px;
+                width: 25px;
+                margin-top: -9px;
+            }
+            input[type="range"]::-moz-range-thumb {
+                height: 25px;
+                width: 25px;
+            }
+        }
+        .text-display {
+            border: 1px solid #ddd;
+            padding: 15px;
+            min-height: 300px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 16px;
+            line-height: 1.6;
+            border-radius: 6px;
+            background-color: #fafafa;
+            /* 优化移动端滚动 */
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        @media (max-width: 768px) {
+            .text-display {
+                padding: 12px;
+                min-height: 250px;
+                font-size: 15px;
+                line-height: 1.5;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .text-display {
+                padding: 10px;
+                min-height: 200px;
+                font-size: 14px;
+            }
+        }
+        .comparison-mode {
+            display: flex;
+            gap: 15px;
+        }
+        .comparison-mode .text-display {
+            flex: 1;
+            min-height: 400px;
+        }
+        
+        @media (max-width: 768px) {
+            .comparison-mode {
+                flex-direction: column;
+                gap: 10px;
+            }
+            .comparison-mode .text-display {
+                min-height: 250px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .comparison-mode .text-display {
+                min-height: 200px;
+            }
+        }
+        .panel-title {
+            background-color: #f5f5f5;
+            padding: 8px;
+            margin: -15px -15px 12px -15px;
+            font-weight: bold;
+            text-align: center;
+            border-bottom: 1px solid #ddd;
+            font-size: 14px;
+        }
+        
+        @media (max-width: 768px) {
+            .panel-title {
+                margin: -12px -12px 10px -12px;
+                padding: 6px;
+                font-size: 13px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .panel-title {
+                margin: -10px -10px 8px -10px;
+                padding: 5px;
+                font-size: 12px;
+            }
+        }
+        .missing {
+            display: inline-block;
+            width: 18px;
+            border-bottom: 2px solid #f44336;
+            margin: 0 1px;
+            text-align: center;
+            height: 1.2em;
+        }
+        .word-missing {
+            display: inline-block;
+            min-width: 35px;
+            border-bottom: 2px solid #f44336;
+            margin: 0 3px;
+            text-align: center;
+            height: 1.2em;
+        }
+        
+        @media (max-width: 768px) {
+            .missing {
+                width: 16px;
+                margin: 0;
+            }
+            .word-missing {
+                min-width: 30px;
+                margin: 0 2px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .missing {
+                width: 14px;
+            }
+            .word-missing {
+                min-width: 25px;
+                margin: 0 1px;
+            }
+        }
+        /* 原文对照中高亮显示缺失内容的样式 */
+        .highlight-missing {
+            background-color: #ffff00;
+            padding: 2px 3px;
+            border-radius: 3px;
+            box-shadow: 0 0 3px rgba(255, 255, 0, 0.7);
+            font-weight: bold;
+        }
+        
+        @media (max-width: 480px) {
+            .highlight-missing {
+                padding: 1px 2px;
+                border-radius: 2px;
+            }
+        }
+        
+        /* 移动端选择框优化 */
+        select {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            background-color: white;
+            min-height: 40px;
+        }
+        
+        @media (max-width: 768px) {
+            select {
+                width: 100%;
+                padding: 12px 16px;
+                font-size: 15px;
+                min-height: 44px;
+            }
+        }
+        
+        /* 标签优化 */
+        label {
+            font-size: 14px;
+            font-weight: 500;
+            margin-right: 8px;
+        }
+        
+        @media (max-width: 768px) {
+            label {
+                font-size: 15px;
+                margin-right: 0;
+                margin-bottom: 3px;
+                display: block;
+                text-align: center;
+            }
+        }
+        
+        /* 滑块容器优化 */
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        @media (max-width: 768px) {
+            .slider-container {
+                flex-direction: column;
+                gap: 5px;
+                width: 100%;
+            }
+        }
+        
+        /* 防止在小屏幕上出现奇怪的缩放 */
+        * {
+            box-sizing: border-box;
+        }
+        
+        /* 优化输入框在移动端的表现 */
+        input[type="file"] {
+            font-size: 16px; /* 防止iOS自动缩放 */
+        }
+    </style>
+</head>
+<body>
+    <h1>背个0啊</h1>
+    <div class="container">
+        <div class="upload-area" id="uploadArea">
+            <p>点击或拖拽文件到这里上传</p>
+            <p>支持TXT、DOCX、EPUB、PDF、MOBI格式</p>
+            <input type="file" id="fileInput" style="display: none;" accept=".txt,.docx,.epub,.pdf,.mobi">
+        </div>
+        <div class="controls">
+            <div class="slider-container">
+                <label for="missingRate">缺失率: <span id="missingRateValue">30%</span></label>
+                <input type="range" id="missingRate" min="10" max="80" value="30" step="5">
+            </div>
+            <div class="slider-container">
+                <label for="mode">缺失模式:</label>
+                <select id="mode">
+                    <option value="character">隔字缺失</option>
+                    <option value="word">隔词缺失</option>
+                    <option value="random">随机缺失</option>
+                </select>
+            </div>
+            <button id="generateBtn">生成背书内容</button>
+            <button id="comparisonBtn">原文对照</button>
+            <button id="resetBtn">重置</button>
+        </div>
+        <div id="displayContainer">
+            <div class="text-display" id="textDisplay"></div>
+        </div>
+        <div id="comparisonContainer" class="comparison-mode" style="display: none;">
+            <div class="text-display">
+                <div class="panel-title">练习内容</div>
+                <div id="practiceText"></div>
+            </div>
+            <div class="text-display">
+                <div class="panel-title">原文对照</div>
+                <div id="originalText"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('fileInput');
+            const missingRate = document.getElementById('missingRate');
+            const missingRateValue = document.getElementById('missingRateValue');
+            const modeSelect = document.getElementById('mode');
+            const generateBtn = document.getElementById('generateBtn');
+            const comparisonBtn = document.getElementById('comparisonBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const textDisplay = document.getElementById('textDisplay');
+            const displayContainer = document.getElementById('displayContainer');
+            const comparisonContainer = document.getElementById('comparisonContainer');
+            const practiceText = document.getElementById('practiceText');
+            const originalTextDiv = document.getElementById('originalText');
+
+            let originalText = '';
+            let isComparisonMode = false; // 跟踪对照模式状态
+            let currentMissingPositions = []; // 存储当前缺失位置
+            
+            // 移动端优化：防止双击缩放
+            document.addEventListener('touchstart', function(event) {
+                if (event.touches.length > 1) {
+                    event.preventDefault();
+                }
+            }, { passive: false });
+            
+            // 移动端优化：防止双击缩放
+            let lastTouchEnd = 0;
+            document.addEventListener('touchend', function(event) {
+                const now = (new Date()).getTime();
+                if (now - lastTouchEnd <= 300) {
+                    event.preventDefault();
+                }
+                lastTouchEnd = now;
+            }, false);
+            
+            // 检测是否为移动设备
+            function isMobileDevice() {
+                return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
+                       (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+            }
+            
+            // 如果是移动设备，优化一些设置
+            if (isMobileDevice()) {
+                // 防止在移动端上出现水平滚动
+                document.body.style.overflowX = 'hidden';
+                
+                // 为按钮添加触觉反馈
+                const buttons = document.querySelectorAll('button');
+                buttons.forEach(button => {
+                    button.addEventListener('touchstart', function() {
+                        this.style.transform = 'scale(0.98)';
+                        this.style.opacity = '0.8';
+                    });
+                    button.addEventListener('touchend', function() {
+                        this.style.transform = 'scale(1)';
+                        this.style.opacity = '1';
+                    });
+                });
+            }
+
+            // 显示缺失率值
+            missingRate.addEventListener('input', function() {
+                missingRateValue.textContent = this.value + '%';
+            });
+
+            // 点击上传区域触发文件选择
+            uploadArea.addEventListener('click', function() {
+                fileInput.click();
+            });
+
+            // 拖拽上传
+            uploadArea.addEventListener('dragover', function(e) {
+                e.preventDefault();
+                this.style.backgroundColor = '#f0f0f0';
+            });
+
+            uploadArea.addEventListener('dragleave', function() {
+                this.style.backgroundColor = '';
+            });
+
+            uploadArea.addEventListener('drop', function(e) {
+                e.preventDefault();
+                this.style.backgroundColor = '';
+                if (e.dataTransfer.files.length) {
+                    handleFile(e.dataTransfer.files[0]);
+                }
+            });
+
+            // 文件选择变化
+            fileInput.addEventListener('change', function() {
+                if (this.files.length) {
+                    handleFile(this.files[0]);
+                }
+            });
+
+            // 处理上传的文件
+            function handleFile(file) {
+                // 移动端优化：显示加载状态
+                const loadingText = '正在处理文件，请稍候...';
+                textDisplay.textContent = loadingText;
+                
+                // 检查文件大小（移动端限制）
+                const maxSize = 10 * 1024 * 1024; // 10MB
+                if (file.size > maxSize) {
+                    alert('文件太大，请选择小于10MB的文件');
+                    textDisplay.textContent = '请上传文件以开始背书';
+                    return;
+                }
+                
+                const reader = new FileReader();
+
+                if (file.name.endsWith('.txt')) {
+                    reader.onload = function(e) {
+                        originalText = e.target.result;
+                        textDisplay.textContent = originalText;
+                    };
+                    reader.readAsText(file, 'utf-8');
+                } else if (file.name.endsWith('.docx')) {
+                    // 动态加载mammoth.js
+                    loadScript('https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js', 'mammoth')
+                        .then(() => {
+                            reader.onload = function(e) {
+                                const arrayBuffer = e.target.result;
+                                mammoth.extractRawText({arrayBuffer: arrayBuffer})
+                                    .then(function(result) {
+                                        originalText = result.value;
+                                        textDisplay.textContent = originalText;
+                                    })
+                                    .catch(function(error) {
+                                        console.error('解析DOCX文件出错:', error);
+                                        alert('解析DOCX文件出错，请尝试其他文件');
+                                    });
+                            };
+                            reader.readAsArrayBuffer(file);
+                        })
+                        .catch(() => {
+                            alert('加载DOCX解析库失败，请重试');
+                        });
+                } else if (file.name.endsWith('.epub')) {
+                    // 动态加载jszip和epub.js
+                    Promise.all([
+                        loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'jszip'),
+                        loadScript('https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js', 'epub')
+                    ]).then(() => {
+                        reader.onload = function(e) {
+                            const arrayBuffer = e.target.result;
+                            const book = ePub(arrayBuffer);
+                            book.ready.then(function() {
+                                return book.getContents();
+                            }).then(function(contents) {
+                                let text = '';
+                                contents.forEach(function(content) {
+                                    text += content.textContent;
+                                });
+                                originalText = text;
+                                textDisplay.textContent = originalText;
+                            }).catch(function(error) {
+                                console.error('解析EPUB文件出错:', error);
+                                alert('解析EPUB文件出错，请尝试其他文件');
+                            });
+                        };
+                        reader.readAsArrayBuffer(file);
+                    }).catch(() => {
+                        alert('加载EPUB解析库失败，请重试');
+                    });
+                } else if (file.name.endsWith('.pdf')) {
+                    // 动态加载pdf.js
+                    loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js', 'pdfjs')
+                        .then(() => {
+                            // 设置PDF.js工作路径
+                            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+                            reader.onload = function(e) {
+                                const arrayBuffer = e.target.result;
+                                pdfjsLib.getDocument(arrayBuffer).promise
+                                    .then(function(pdf) {
+                                        let text = '';
+                                        const numPages = pdf.numPages;
+                                        const pagePromises = [];
+
+                                        for (let i = 1; i <= numPages; i++) {
+                                            pagePromises.push(pdf.getPage(i).then(function(page) {
+                                                return page.getTextContent();
+                                            }).then(function(textContent) {
+                                                return textContent.items.map(item => item.str).join(' ');
+                                            }));
+                                        }
+
+                                        Promise.all(pagePromises)
+                                            .then(function(pageTexts) {
+                                                originalText = pageTexts.join('\n\n');
+                                                textDisplay.textContent = originalText;
+                                            })
+                                            .catch(function(error) {
+                                                console.error('解析PDF文件出错:', error);
+                                                alert('解析PDF文件出错，请尝试其他文件');
+                                            });
+                                    })
+                                    .catch(function(error) {
+                                        console.error('加载PDF文件出错:', error);
+                                        alert('加载PDF文件出错，请尝试其他文件');
+                                    });
+                            };
+                            reader.readAsArrayBuffer(file);
+                        })
+                        .catch(() => {
+                            alert('加载PDF解析库失败，请重试');
+                        });
+                } else if (file.name.endsWith('.mobi')) {
+                    // MOBI格式支持（注意：浏览器中解析MOBI比较复杂，这里使用一种简化方案）
+                    alert('MOBI格式支持正在开发中，目前可以尝试将MOBI文件转换为EPUB格式后使用');
+                    /*
+                    // 完整实现可能需要服务端支持或更复杂的库
+                    loadScript('https://example.com/mobi-parser.js', 'mobi')
+                        .then(() => {
+                            // MOBI解析逻辑
+                        })
+                        .catch(() => {
+                            alert('加载MOBI解析库失败，请重试');
+                        });
+                    */
+                } else {
+                    alert('请上传TXT、DOCX、EPUB、PDF或MOBI格式的文件');
+                }
+            }
+
+            // 生成背书内容
+            generateBtn.addEventListener('click', function() {
+                if (!originalText) {
+                    alert('请先上传文件');
+                    return;
+                }
+                
+                // 移动端优化：显示加载状态
+                const originalBtnText = generateBtn.textContent;
+                generateBtn.textContent = '正在生成...';
+                generateBtn.disabled = true;
+                
+                // 使用setTimeout让UI更新，然后执行计算
+                setTimeout(() => {
+                    try {
+                        const rate = parseInt(missingRate.value) / 100;
+                        const mode = modeSelect.value;
+                        let result = '';
+                        currentMissingPositions = []; // 重置缺失位置记录
+
+                if (mode === 'character') {
+                    // 隔字缺失模式
+                    for (let i = 0; i < originalText.length; i++) {
+                        const char = originalText[i];
+                        if (char === ' ' || char === '\n' || Math.random() > rate) {
+                            result += char;
+                        } else {
+                            result += '<span class="missing"></span>';
+                            currentMissingPositions.push({type: 'char', index: i, content: char});
+                        }
+                    }
+                } else if (mode === 'word') {
+                    // 隔词缺失模式
+                    const words = originalText.split(/(\s+|\n+)/);
+                    for (let i = 0; i < words.length; i++) {
+                        const word = words[i];
+                        if (word.trim() === '') {
+                            result += word;
+                        } else if (Math.random() > rate) {
+                            result += word;
+                        } else {
+                            result += '<span class="word-missing"></span>';
+                            currentMissingPositions.push({type: 'word', index: i, content: word});
+                        }
+                    }
+                } else if (mode === 'random') {
+                    // 随机缺失模式
+                    const englishWordPattern = /[a-zA-Z]{2,}/g;
+                    const englishWords = originalText.match(englishWordPattern) || [];
+                    const isEnglishDocument = englishWords.length > originalText.length * 0.1;
+                    
+                    if (isEnglishDocument) {
+                        // 英文文档：按单词随机缺失
+                        const words = originalText.split(/(\s+|\n+)/);
+                        const nonEmptyWords = [];
+                        const wordIndices = [];
+                        
+                        for (let i = 0; i < words.length; i++) {
+                            if (words[i].trim() !== '') {
+                                nonEmptyWords.push(i);
+                                wordIndices.push(i);
+                            }
+                        }
+                        
+                        const missingCount = Math.floor(nonEmptyWords.length * rate);
+                        const shuffled = [...wordIndices];
+                        for (let i = shuffled.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                        }
+                        const missingWordIndices = new Set(shuffled.slice(0, missingCount));
+                        
+                        for (let i = 0; i < words.length; i++) {
+                            if (missingWordIndices.has(i)) {
+                                result += '<span class="word-missing"></span>';
+                                currentMissingPositions.push({type: 'word', index: i, content: words[i]});
+                            } else {
+                                result += words[i];
+                            }
+                        }
+                    } else {
+                        // 中文文档：按字符随机缺失
+                        const chars = originalText.split('');
+                        const chineseChars = [];
+                        const charIndices = [];
+                        
+                        for (let i = 0; i < chars.length; i++) {
+                            if (chars[i].match(/[\u4e00-\u9fa5]/)) {
+                                chineseChars.push(i);
+                                charIndices.push(i);
+                            }
+                        }
+                        
+                        const missingCount = Math.floor(chineseChars.length * rate);
+                        const shuffled = [...charIndices];
+                        for (let i = shuffled.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                        }
+                        const missingCharIndices = new Set(shuffled.slice(0, missingCount));
+                        
+                        for (let i = 0; i < chars.length; i++) {
+                            if (missingCharIndices.has(i)) {
+                                result += '<span class="missing"></span>';
+                                currentMissingPositions.push({type: 'char', index: i, content: chars[i]});
+                            } else {
+                                result += chars[i];
+                            }
+                        }
+                    }
+                }
+
+                        textDisplay.innerHTML = result;
+                        
+                        // 恢复按钮状态
+                        generateBtn.textContent = originalBtnText;
+                        generateBtn.disabled = false;
+                    } catch (error) {
+                        console.error('生成背书内容出错:', error);
+                        alert('生成失败，请重试');
+                        generateBtn.textContent = originalBtnText;
+                        generateBtn.disabled = false;
+                    }
+                }, 100); // 短暂延迟让UI更新
+            });
+
+            // 原文对照功能
+            comparisonBtn.addEventListener('click', function() {
+                if (!originalText) {
+                    alert('请先上传文件');
+                    return;
+                }
+                
+                // 检查是否已经生成了练习内容
+                if (textDisplay.innerHTML === originalText || textDisplay.innerHTML === '') {
+                    alert('请先生成背书内容');
+                    return;
+                }
+                
+                if (isComparisonMode) {
+                    // 当前在对照模式，切换回练习模式
+                    displayContainer.style.display = 'block';
+                    comparisonContainer.style.display = 'none';
+                    isComparisonMode = false;
+                    comparisonBtn.textContent = '原文对照';
+                } else {
+                    // 当前在练习模式，切换到对照模式
+                    displayContainer.style.display = 'none';
+                    comparisonContainer.style.display = 'flex';
+                    isComparisonMode = true;
+                    comparisonBtn.textContent = '继续练习';
+                    
+                    // 显示练习内容
+                    practiceText.innerHTML = textDisplay.innerHTML;
+                    
+                    // 生成高亮对照的原文
+                    const highlightedOriginal = generateHighlightedOriginal();
+                    originalTextDiv.innerHTML = highlightedOriginal;
+                }
+            });
+            
+            // 生成高亮对照的原文
+            function generateHighlightedOriginal() {
+                if (currentMissingPositions.length === 0) {
+                    return originalText;
+                }
+                
+                const mode = modeSelect.value;
+                
+                if (mode === 'character' || (mode === 'random' && currentMissingPositions[0].type === 'char')) {
+                    // 字符级别的高亮
+                    const chars = originalText.split('');
+                    let result = '';
+                    const missingIndices = new Set(currentMissingPositions.map(pos => pos.index));
+                    
+                    for (let i = 0; i < chars.length; i++) {
+                        if (missingIndices.has(i)) {
+                            result += `<span class="highlight-missing">${chars[i]}</span>`;
+                        } else {
+                            result += chars[i];
+                        }
+                    }
+                    return result;
+                } else if (mode === 'word' || (mode === 'random' && currentMissingPositions[0].type === 'word')) {
+                    // 词级别的高亮
+                    const words = originalText.split(/(\s+|\n+)/);
+                    let result = '';
+                    const missingIndices = new Set(currentMissingPositions.map(pos => pos.index));
+                    
+                    for (let i = 0; i < words.length; i++) {
+                        if (missingIndices.has(i)) {
+                            result += `<span class="highlight-missing">${words[i]}</span>`;
+                        } else {
+                            result += words[i];
+                        }
+                    }
+                    return result;
+                }
+                
+                return originalText;
+            }
+
+            // 重置
+            resetBtn.addEventListener('click', function() {
+                // 退出对照模式
+                displayContainer.style.display = 'block';
+                comparisonContainer.style.display = 'none';
+                isComparisonMode = false;
+                comparisonBtn.textContent = '原文对照';
+                textDisplay.textContent = originalText || '请上传文件以开始背书';
+            });
+            
+            // 注册Service Worker（PWA支持）
+            if ('serviceWorker' in navigator) {
+                window.addEventListener('load', function() {
+                    navigator.serviceWorker.register('./sw.js')
+                        .then(function(registration) {
+                            console.log('Service Worker 注册成功:', registration.scope);
+                        })
+                        .catch(function(error) {
+                            console.log('Service Worker 注册失败:', error);
+                        });
+                });
+            }
+        });
+    </script>
+</body>
+</html>
